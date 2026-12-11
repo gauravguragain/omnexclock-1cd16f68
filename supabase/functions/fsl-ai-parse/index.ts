@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { allow, TOO_MANY, AI_PER_HOUR } from "../_shared/usageLimit.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { getCaller, hasBusinessRole, serviceClient } from "../_shared/auth.ts";
 
@@ -32,9 +33,10 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const { businessId, sheetName, gridText, mode, formConfig } = await req.json();
-    if (!businessId || !gridText) return json({ error: "businessId and gridText are required" }, 400);
+    if (typeof businessId !== "string" || !/^[0-9a-f-]{36}$/i.test(businessId) || typeof gridText !== "string" || !gridText || gridText.length > 2_000_000 || (sheetName != null && String(sheetName).length > 200)) return json({ error: "businessId and gridText are required" }, 400);
     const caller = await getCaller(req, serviceClient());
     if (!caller || !hasBusinessRole(caller, businessId, ["admin", "super_admin", "food_safety_manager" as any, "owner" as any])) return json({ error: "Your account is not allowed to import food safety forms" });
+    if (!(await allow(serviceClient(), "ai", caller.userId, AI_PER_HOUR, 3600))) return json({ error: TOO_MANY });
     const key = Deno.env.get("LOVABLE_API_KEY"); if (!key) return json({ error: "AI service is not configured" });
     const ask = async (prompt: string, maxTokens: number) => {
       const r = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {

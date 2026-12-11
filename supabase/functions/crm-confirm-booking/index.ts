@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { allow, badTokenBlocked, noteBadToken, ipOf, TOO_MANY } from "../_shared/usageLimit.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { serviceClient } from "../_shared/auth.ts";
@@ -10,8 +11,9 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const parsed = schema.safeParse(await req.json()); if (!parsed.success) return new Response(JSON.stringify({ error: "Invalid confirmation request" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    const admin = serviceClient(); const tokenHash = await hash(parsed.data.token);
+    const admin = serviceClient(); if (await badTokenBlocked(admin, req)) return new Response(JSON.stringify({ error: TOO_MANY }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } }); const tokenHash = await hash(parsed.data.token);
     const { data: tokenRow } = await admin.from("crm_confirmation_tokens").select("id,booking_id,expires_at,used_at").eq("token_hash", tokenHash).maybeSingle();
+    if (!tokenRow) await noteBadToken(admin, req);
     if (!tokenRow || new Date(tokenRow.expires_at) < new Date()) return new Response(JSON.stringify({ error: "This confirmation link is invalid or expired" }), { status: 410, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     const { data: booking } = await admin.from("crm_bookings").select("id,business_id,lead_id,event_date,start_time,duration_minutes,guest_count,venue_space,total_amount,deposit_amount,deposit_due_date,balance_due_date,status,crm_leads(full_name,event_type),businesses(name)").eq("id", tokenRow.booking_id).single();
     if (!booking) return new Response(JSON.stringify({ error: "Booking not found" }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });

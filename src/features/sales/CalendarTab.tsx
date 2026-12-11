@@ -44,6 +44,17 @@ export default function CalendarTab({ businessId, businessName, leads, inspectio
     return () => { active = false; };
   }, [businessId]);
 
+  const [resetting, setResetting] = useState(false);
+  const resetLinks = async () => {
+    if (!window.confirm("Reset the shared links? The current calendar link, Google Calendar feed and run sheet QR will stop working straight away, and you will need to share the new ones.")) return;
+    setResetting(true);
+    const { data, error } = await (supabase.rpc as any)("reset_crm_calendar_token", { _business_id: businessId });
+    setResetting(false);
+    if (error || !data) { toast.error("Only an admin of this business can reset the shared links"); return; }
+    setToken(data as string);
+    toast.success("Shared links reset — the old links no longer work");
+  };
+
   const feedUrl = token
     ? `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/crm-calendar-feed?b=${businessId}&t=${token}`
     : "";
@@ -113,6 +124,10 @@ export default function CalendarTab({ businessId, businessName, leads, inspectio
             <Button variant="outline" onClick={downloadIcs}><Download className="mr-2 h-4 w-4" />.ics file</Button>
             <Button asChild><a href={googleUrl} target="_blank" rel="noreferrer">Add to Google</a></Button>
           </div>
+        </div>
+        <div className="flex flex-col gap-2 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-muted-foreground">These links and the run sheet QR never expire. If one is shared with the wrong person, reset them to cancel the old ones.</p>
+          <Button variant="outline" onClick={resetLinks} disabled={!token || resetting}>{resetting ? "Resetting…" : "Reset link"}</Button>
         </div>
         <div className="space-y-2 border-t border-border pt-3">
           <p className="text-sm font-medium">Shareable view-only calendar</p>

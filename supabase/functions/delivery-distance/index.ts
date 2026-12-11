@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
+import { allow, TOO_MANY } from "../_shared/usageLimit.ts";
 import { getCaller } from "../_shared/auth.ts";
 
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
@@ -11,7 +12,9 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
   try {
     const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-    if (!(await getCaller(req, admin))) return json({ error: "Please sign in" }, 401);
+    const caller = await getCaller(req, admin);
+    if (!caller) return json({ error: "Please sign in" }, 401);
+    if (!(await allow(admin, "maps", caller.userId, 600, 3600))) return json({ error: TOO_MANY }, 429);
     const body0 = await req.json().catch(() => ({}));
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY"); const KEY = Deno.env.get("GOOGLE_MAPS_API_KEY");
     if (!LOVABLE_API_KEY || !KEY) return json({ error: "Maps is not configured" }, 500);

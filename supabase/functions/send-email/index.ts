@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { allow, TOO_MANY, EMAIL_PER_HOUR } from "../_shared/usageLimit.ts";
 import { getCaller, jsonError, serviceClient } from "../_shared/auth.ts";
 import { renderMenuHtml } from "../_shared/menuHtml.ts";
 import { C, SANS, details, esc, heading, loadBrand, note, p, renderBrandedEmail, signoff, small, button } from "../_shared/emailLayout.ts";
@@ -57,14 +58,22 @@ serve(async (req) => {
         ["admin", "super_admin", "roster_admin", "sales_marketing_manager"].includes(r.role)
       );
     if (!canSend) return jsonError("Forbidden", 403, corsHeaders);
+    if (!(await allow(admin, "email", caller.userId, EMAIL_PER_HOUR, 3600))) return jsonError(TOO_MANY, 429, corsHeaders);
 
     const body: EmailRequest = await req.json();
 
 
     let emailPayload: Record<string, unknown>;
     const firstBiz = caller.roles.find((r) => r.business_id)?.business_id || null;
-    const brand = await loadBrand(admin, body.businessName ? { businessName: body.businessName } : { businessId: firstBiz });
-    if (body.businessName && brand.name !== body.businessName) brand.name = body.businessName;
+    // The header always shows a business the caller belongs to, never a name sent by the browser.
+    let brandBusinessId = firstBiz;
+    if (typeof body.businessName === "string" && body.businessName) {
+      let lookup = admin.from("businesses").select("id").eq("name", body.businessName);
+      if (!caller.isMaster) lookup = lookup.in("id", caller.roles.map((r) => r.business_id).filter(Boolean) as string[]);
+      const { data: named } = await lookup.limit(1).maybeSingle();
+      if (named) brandBusinessId = named.id;
+    }
+    const brand = await loadBrand(admin, { businessId: brandBusinessId });
     const FROM = (label?: string) => `${brand.name}${label ? ` ${label}` : ""} <noreply@regalmanagement.com.au>`;
     const tbl = (head: string[], rows: string[][]) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:8px 0 22px;font-family:${SANS};font-size:13px;"><tr>${head.map((h) => `<th align="left" style="padding:9px 10px;background:${C.ink};color:${C.gold};font-weight:600;font-size:11px;letter-spacing:1px;text-transform:uppercase;">${esc(h)}</th>`).join("")}</tr>${rows.map((r, i) => `<tr style="background:${i % 2 ? C.sand : "#FFFFFF"};">${r.map((c) => `<td style="padding:8px 10px;border-bottom:1px solid ${C.line};color:${C.ink};">${c}</td>`).join("")}</tr>`).join("")}</table>`;
 
@@ -237,6 +246,18 @@ serve(async (req) => {
       emailPayload = { from: FROM(), to: [b.to], subject: `${String(b.title || "Our menu").slice(0, 120)} — ${brand.name}`, html };
     } else {
       throw new Error("Invalid email type");
+    }
+
+    // Admins and super admins may email any address; every other role only contacts saved in their business.
+    const anyAddress = caller.isMaster || caller.roles.some((r) => ["admin", "super_admin"].includes(r.role));
+    if (!anyAddress) {
+      const businessIds = caller.roles.map((r) => r.business_id).filter(Boolean);
+      for (const address of (emailPayload.to as unknown[]) || []) {
+        const { data: saved, error: savedError } = await admin.rpc("email_recipient_allowed", { _business_ids: businessIds, _email: String(address ?? "") });
+        if (savedError || saved !== true) {
+          return jsonError("That address is not a saved contact for your business. Save the contact first, or ask an admin to send it.", 403, corsHeaders);
+        }
+      }
     }
 
     const res = await fetch("https://api.resend.com/emails", {

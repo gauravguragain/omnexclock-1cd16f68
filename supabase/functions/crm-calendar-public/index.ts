@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
+import { allow, badTokenBlocked, noteBadToken, ipOf, TOO_MANY } from "../_shared/usageLimit.ts";
 import { loadBrand } from "../_shared/emailLayout.ts";
 
 const corsHeaders = {
@@ -21,8 +22,9 @@ Deno.serve(async (req) => {
     if (!/^[0-9a-f-]{36}$/i.test(businessId) || !/^[0-9a-f]{32,128}$/i.test(token)) return json({ error: "Calendar not found" }, 404);
 
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    if (await badTokenBlocked(db, req)) return json({ error: TOO_MANY }, 429);
     const { data: settings } = await db.from("crm_settings").select("business_id").eq("business_id", businessId).eq("calendar_token", token).maybeSingle();
-    if (!settings) return json({ error: "Calendar not found" }, 404);
+    if (!settings) { await noteBadToken(db, req); return json({ error: "Calendar not found" }, 404); }
 
     const [brand, bookingRes, leadRes, sheetRes, custRes, venueRes, payRes] = await Promise.all([
       loadBrand(db, { businessId }),

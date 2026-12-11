@@ -33,7 +33,7 @@ serve(async (req) => {
     }
 
     const { user_id } = await req.json();
-    if (!user_id || typeof user_id !== "string") {
+    if (!user_id || typeof user_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(user_id)) {
       return new Response(JSON.stringify({ error: "Missing user_id" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

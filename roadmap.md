@@ -19,5 +19,9 @@
 - [x] Catering list: green event status within 7 days; no payment status column (prepaid).
 
 - [x] Catering delivery: address autocomplete dropdown + auto distance on select
-- [ ] PIN brute-force protection for kiosk-clock and fsl_staff_login: 5 failures per 15 min per IP/device (and per employee where identifiable), lockout logged to audit_logs, one generic error, 6-digit code support.
-- [ ] Audit every backend function (caller verification, role + business membership, input validation); show findings table first, then fix per the user's rules for admin, email, file-link, AI and public functions.
+- [x] PIN brute-force protection for kiosk-clock and fsl_staff_login: 5 failures per 15 min per IP/device (and per employee where identifiable), lockout logged to audit_logs, one generic error, 6-digit code support.
+- [x] Audit every backend function (caller verification, role + business membership, input validation); show findings table first, then fix per the user's rules for admin, email, file-link, AI and public functions.
+- [x] Function audit follow-ups (user-confirmed): simple database-backed usage limits for email, AI and public functions; send-email recipients limited to saved business contacts except admins/super admins; calendar/QR links permanent with a Reset link button.
+- [ ] Close the public business list (businesses_public) once the owner confirms the new version is published; until then the live kiosk and portal still read it.
+- [ ] Not checked signed in: Reset link button, non-admin email refusal, AI/email usage limits (need a real staff session; Reset would cancel live links).
+- [ ] Open by choice: fsl-alerts, service-reminders and timesheet-reminders accept unsigned triggers (scheduled jobs); the deposit screenshot email link still lasts 7 days.

@@ -35,7 +35,7 @@ export default function RunsheetQrDialog({ businessId }: { businessId: string })
     <DialogTrigger asChild><Button variant="outline"><QrCode className="mr-2 h-4 w-4" />Run sheet QR</Button></DialogTrigger>
     <DialogContent className="max-w-sm">
       <DialogHeader><DialogTitle>Run sheet QR code</DialogTitle></DialogHeader>
-      <p className="text-sm text-muted-foreground">This QR never changes. Scanning it shows every event and catering run sheet that has been emailed, always the latest version. Only share with your team.</p>
+      <p className="text-sm text-muted-foreground">This QR stays the same until an admin presses Reset link on the Sales calendar. Scanning it shows every event and catering run sheet that has been emailed, always the latest version. Only share with your team.</p>
       {qr ? <img src={qr} alt="Run sheet QR code" className="mx-auto w-full max-w-[260px] rounded-md border border-border" /> : <div className="mx-auto flex aspect-square w-full max-w-[260px] items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground">Loading…</div>}
       <div className="flex justify-center gap-2">
         <Button size="sm" variant="outline" disabled={!link} onClick={() => { navigator.clipboard.writeText(link); toast.success("Link copied"); }}><Copy className="mr-1 h-3.5 w-3.5" />Copy link</Button>

@@ -47,7 +47,7 @@ serve(async (req) => {
     }
 
     const { business_id } = await req.json();
-    if (!business_id || typeof business_id !== "string") {
+    if (!business_id || typeof business_id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(business_id)) {
       return new Response(JSON.stringify({ error: "Missing business_id" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });

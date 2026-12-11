@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { allow, badTokenBlocked, noteBadToken, ipOf, TOO_MANY } from "../_shared/usageLimit.ts";
 
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
@@ -17,8 +18,9 @@ Deno.serve(async (req) => {
     const b = u.searchParams.get("b") || "", t = u.searchParams.get("t") || "";
     if (!/^[0-9a-f-]{36}$/i.test(b) || !/^[0-9a-f]{64}$/i.test(t)) return json({ error: "Not found" }, 404);
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    if (await badTokenBlocked(db, req)) return json({ error: TOO_MANY }, 429);
     const { data: s } = await db.from("crm_settings").select("calendar_token").eq("business_id", b).maybeSingle();
-    if (!s?.calendar_token || (await boardToken(s.calendar_token)) !== t.toLowerCase()) return json({ error: "Not found" }, 404);
+    if (!s?.calendar_token || (await boardToken(s.calendar_token)) !== t.toLowerCase()) { await noteBadToken(db, req); return json({ error: "Not found" }, 404); }
 
     const [rsRes, bkRes, ldRes] = await Promise.all([
       db.from("crm_runsheets").select("id,booking_id,lead_id,internal_share_token,event_order_number").eq("business_id", b).or("emailed_at.not.is.null,emailed_to.neq.{}"),

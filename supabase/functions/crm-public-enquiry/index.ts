@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { allow, badTokenBlocked, noteBadToken, ipOf, TOO_MANY } from "../_shared/usageLimit.ts";
 import { z } from "https://deno.land/x/zod@v3.22.4/mod.ts";
 import { serviceClient } from "../_shared/auth.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
@@ -6,7 +7,7 @@ import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 const schema = z.object({
   businessCode: z.string().min(2).max(40), fullName: z.string().min(2).max(150),
   email: z.string().email().max(255).optional().or(z.literal("")), phone: z.string().max(40).optional(),
-  eventType: z.string().min(1).max(100), preferredDate: z.string().date().optional().or(z.literal("")),
+  eventType: z.string().min(1).max(100), preferredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")),
   flexibleDate: z.boolean().default(false), guestCount: z.number().int().positive().max(10000).optional(),
   message: z.string().max(3000).optional(), website: z.string().max(0).optional(),
 });
@@ -18,6 +19,7 @@ serve(async (req) => {
     if (!parsed.success) return new Response(JSON.stringify({ error: parsed.error.flatten().fieldErrors }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     if (parsed.data.website) return new Response(JSON.stringify({ ok: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     const admin = serviceClient();
+    if (!(await allow(admin, "enquiry", ipOf(req), 10, 3600))) return new Response(JSON.stringify({ error: TOO_MANY }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     const { data: business } = await admin.from("businesses").select("id,status").eq("business_code", parsed.data.businessCode).eq("status", "active").maybeSingle();
     if (!business) return new Response(JSON.stringify({ error: "Business not found" }), { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     const email = parsed.data.email?.trim().toLowerCase() || null;

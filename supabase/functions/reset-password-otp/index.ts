@@ -1,6 +1,8 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { allow, TOO_MANY } from "../_shared/usageLimit.ts";
 import { renderBrandedEmail, loadBrand, details, note, p, small, esc, button, heading } from "../_shared/emailLayout.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { clientIp, isLockedOut, recordWrongCode, LOCKED_OUT } from "../_shared/pinGuard.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -9,12 +11,8 @@ const corsHeaders = {
 };
 
 function generateOTP(): string {
-  const digits = "0123456789";
-  let otp = "";
-  for (let i = 0; i < 6; i++) {
-    otp += digits[Math.floor(Math.random() * 10)];
-  }
-  return otp;
+  const n = crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000;
+  return String(n).padStart(6, "0");
 }
 
 serve(async (req) => {
@@ -28,7 +26,14 @@ serve(async (req) => {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
     );
 
-    const { action, email, otp, newPassword } = await req.json();
+    const { action, email, otp, newPassword } = await req.json().catch(() => ({}));
+    const ip = clientIp(req);
+    if ((action === "verify" || action === "reset") && await isLockedOut(supabaseAdmin, ip)) {
+      return new Response(JSON.stringify({ error: LOCKED_OUT }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+    if ((email != null && (typeof email !== "string" || email.length > 255)) || (otp != null && (typeof otp !== "string" || otp.length > 64)) || (newPassword != null && (typeof newPassword !== "string" || newPassword.length > 200))) {
+      return new Response(JSON.stringify({ error: "Invalid request" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
 
     // ── SEND OTP ──
     if (action === "send") {
@@ -40,6 +45,9 @@ serve(async (req) => {
       }
 
       const normalizedEmail = email.trim().toLowerCase();
+      if (!(await allow(supabaseAdmin, "reset_send_ip", ip, 5, 3600)) || !(await allow(supabaseAdmin, "reset_send_email", normalizedEmail, 5, 3600))) {
+        return new Response(JSON.stringify({ error: TOO_MANY }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      }
 
       // Find user by email
       const { data: userData, error: userError } = await supabaseAdmin.auth.admin.listUsers();
@@ -50,8 +58,8 @@ serve(async (req) => {
       );
 
       if (!targetUser) {
-        return new Response(JSON.stringify({ error: "No admin account found with this email." }), {
-          status: 400,
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
@@ -65,8 +73,8 @@ serve(async (req) => {
         .limit(1);
 
       if (!roleData || roleData.length === 0) {
-        return new Response(JSON.stringify({ error: "No admin account found with this email." }), {
-          status: 400,
+        return new Response(JSON.stringify({ success: true }), {
+          status: 200,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
@@ -153,9 +161,12 @@ serve(async (req) => {
       if (fetchError) throw fetchError;
 
       if (!otpRows || otpRows.length === 0) {
+        // Wrong codes count towards the lockout, and the outstanding code is cancelled once it trips.
+        const locked = await recordWrongCode(supabaseAdmin, "password_reset", ip, "", `${normalizedEmail}:${String(otp).trim()}`);
+        if (locked) await supabaseAdmin.from("password_reset_otps").update({ used: true }).eq("email", normalizedEmail).eq("used", false);
         return new Response(
-          JSON.stringify({ error: "Invalid or expired code. Please try again." }),
-          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+          JSON.stringify({ error: locked ? LOCKED_OUT : "Invalid or expired code. Please try again." }),
+          { status: locked ? 429 : 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
 

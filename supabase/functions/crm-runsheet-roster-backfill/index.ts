@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
-import { serviceClient } from "../_shared/auth.ts";
+import { getCaller, serviceClient } from "../_shared/auth.ts";
 
 // Maintenance utility: projects every emailed CRM run sheet into Daily Event Setup
 // (roster_day_events) by calling the crm_sync_runsheet_roster RPC. Idempotent.
@@ -8,6 +8,10 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   try {
     const admin = serviceClient();
+    // Maintenance only: platform master accounts.
+    const caller = await getCaller(req, admin);
+    if (!caller) return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    if (!caller.isMaster) return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     const { data: sheets, error } = await admin
       .from("crm_runsheets")
       .select("id")

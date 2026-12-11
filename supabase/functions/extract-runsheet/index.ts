@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { allow, TOO_MANY, AI_PER_HOUR } from "../_shared/usageLimit.ts";
 import { getCaller, serviceClient } from "../_shared/auth.ts";
 
 /** Only project storage files may be fetched server-side (prevents SSRF). */
@@ -30,6 +31,10 @@ serve(async (req) => {
         status: 401,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
+    }
+
+    if (!(await allow(serviceClient(), "ai", caller.userId, AI_PER_HOUR, 3600))) {
+      return new Response(JSON.stringify({ error: TOO_MANY }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     const { pdfUrl } = await req.json();

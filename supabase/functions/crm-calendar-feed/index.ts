@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.57.4";
+import { allow, badTokenBlocked, noteBadToken, ipOf, TOO_MANY } from "../_shared/usageLimit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -24,6 +25,7 @@ Deno.serve(async (req) => {
 
     const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
+    if (await badTokenBlocked(supabase, req)) return new Response(TOO_MANY, { status: 429, headers: corsHeaders });
     // The feed is only readable with the private per-business token.
     const { data: settings } = await supabase
       .from("crm_settings")
@@ -32,6 +34,7 @@ Deno.serve(async (req) => {
       .eq("calendar_token", token)
       .maybeSingle();
     if (!settings) {
+      await noteBadToken(supabase, req);
       return new Response("Calendar not found", { status: 404, headers: corsHeaders });
     }
     const [businessRes, leadRes, inspectionRes, bookingRes, taskRes] = await Promise.all([

@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { allow, TOO_MANY, AI_PER_HOUR } from "../_shared/usageLimit.ts";
 import { getCaller, serviceClient } from "../_shared/auth.ts";
 
 const corsHeaders = {
@@ -21,7 +22,17 @@ serve(async (req) => {
       });
     }
 
-    const { transcript, employees, weekDates } = await req.json();
+    if (!(await allow(serviceClient(), "ai", caller.userId, AI_PER_HOUR, 3600))) {
+      return new Response(JSON.stringify({ error: TOO_MANY }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    const { transcript, employees, weekDates } = await req.json().catch(() => ({}));
+    const validInput = typeof transcript === "string" && transcript.trim().length > 0 && transcript.length <= 4000 &&
+      Array.isArray(employees) && employees.length <= 500 && employees.every((e: any) => e && typeof e.id === "string" && typeof e.name === "string" && e.name.length <= 200) &&
+      Array.isArray(weekDates) && weekDates.length <= 14 && weekDates.every((d: any) => d && typeof d.dayName === "string" && /^\d{4}-\d{2}-\d{2}$/.test(String(d.date)));
+    if (!validInput) {
+      return new Response(JSON.stringify({ error: "Invalid request" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     const GROQ_API_KEY = Deno.env.get("GROQ_API_KEY");
     if (!GROQ_API_KEY) throw new Error("GROQ_API_KEY is not configured");
 

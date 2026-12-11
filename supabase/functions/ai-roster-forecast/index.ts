@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { allow, TOO_MANY, AI_PER_HOUR } from "../_shared/usageLimit.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCaller, hasBusinessRole, jsonError } from "../_shared/auth.ts";
 import { rosterForecastContext } from "../_shared/rosterForecastContext.ts";
@@ -27,6 +28,11 @@ serve(async (req) => {
       return jsonError("Forbidden", 403, corsHeaders);
     }
 
+
+    if (typeof week_start_date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(week_start_date) || (employees != null && (!Array.isArray(employees) || employees.length > 1000))) {
+      return jsonError("Invalid request", 400, corsHeaders);
+    }
+    if (!(await allow(supabase, "ai", caller.userId, AI_PER_HOUR, 3600))) return jsonError(TOO_MANY, 429, corsHeaders);
 
     // 1. Get events for this week (Mon-Sun)
     const weekStart = new Date(week_start_date + "T00:00:00");

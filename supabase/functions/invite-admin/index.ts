@@ -46,9 +46,12 @@ serve(async (req) => {
     const body = await req.json();
     const { email, role, businessId, departments, appUrl } = body;
 
-    if (!email || !role || !businessId || !appUrl) {
-      throw new Error("Missing required fields: email, role, businessId, appUrl");
-    }
+    const INVITABLE_ROLES = ["super_admin", "owner", "admin", "viewer", "roster_admin", "sales_marketing_manager", "food_safety_manager"];
+    const badRequest = (message: string) => new Response(JSON.stringify({ error: message }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    if (typeof email !== "string" || email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return badRequest("Enter a valid email address");
+    if (typeof role !== "string" || !INVITABLE_ROLES.includes(role)) return badRequest("That role cannot be invited");
+    if (typeof businessId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(businessId)) return badRequest("Invalid business");
+    if (departments != null && (!Array.isArray(departments) || departments.length > 50 || departments.some((d: unknown) => typeof d !== "string" || d.length > 100))) return badRequest("Invalid departments");
 
     // Use service role client for DB operations
     const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
@@ -84,7 +87,7 @@ serve(async (req) => {
     // Create invitation record
     const { error: insertErr } = await adminClient.from("admin_invitations").insert({
       business_id: businessId,
-      email: email.toLowerCase(),
+      email: email.trim().toLowerCase(),
       role,
       departments: departments || null,
       invited_by: userId,
@@ -109,9 +112,10 @@ serve(async (req) => {
     const roleLabel = roleLabels[role] || role;
 
     // Always use the published URL for links (not the preview URL)
-    const publishedUrl = appUrl.includes("preview--") 
-      ? "https://www.regalmanagement.com.au" 
-      : appUrl;
+    // Links never use an address sent by the browser unless it is one of this app's own sites.
+    const OWN_SITES = ["https://www.regalmanagement.com.au", "https://regalmanagement.com.au", "https://regalmanagement.lovable.app"];
+    const requested = typeof appUrl === "string" ? appUrl.replace(/\/+$/, "") : "";
+    const publishedUrl = OWN_SITES.includes(requested) ? requested : OWN_SITES[0];
 
     const inductionGuides: Record<string, string> = {
       super_admin: "/induction-guide-super-admin.html",
@@ -148,7 +152,7 @@ serve(async (req) => {
       },
       body: JSON.stringify({
         from: `${business.name} <noreply@regalmanagement.com.au>`,
-        to: [email],
+        to: [email.trim()],
         subject: `You're invited to ${business.name} as ${roleLabel}`,
         html,
       }),

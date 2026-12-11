@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
 import { getCaller, hasBusinessRole } from "../_shared/auth.ts";
+import { resolveStaff } from "../_shared/pinGuard.ts";
 
 // Returns a short-lived signed URL for an event runsheet PDF.
 // Access is granted either to a signed-in staff member of the owning business,
@@ -53,19 +54,10 @@ Deno.serve(async (req) => {
     if (caller && hasBusinessRole(caller, event.business_id)) allowed = true;
 
     if (!allowed && employeeCode && businessCode) {
-      const { data: emp } = await admin
-        .from("employees")
-        .select("id, business_id, active, businesses!inner(business_code)")
-        .eq("employee_code", employeeCode)
-        .eq("business_id", event.business_id)
-        .maybeSingle();
-      if (
-        emp?.active &&
-        (emp as any).businesses?.business_code?.toUpperCase() ===
-          businessCode.toUpperCase()
-      ) {
-        allowed = true;
-      }
+      // Staff portal: the code must belong to an active staff member of the business that owns this file.
+      const staff = await resolveStaff(admin, req, "runsheet", employeeCode, businessCode);
+      if (!staff.ok) return json({ error: staff.error }, staff.status);
+      if (staff.businessId === event.business_id) allowed = true;
     }
 
     if (!allowed) return json({ error: "Not allowed" }, 403);

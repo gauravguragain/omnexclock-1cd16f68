@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { resolveStaff } from "../_shared/pinGuard.ts";
 
 const CATEGORIES = ["rsa", "food_handling", "photo_id", "visa", "other"];
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -19,17 +20,16 @@ Deno.serve(async (req) => {
     const expiry_date = String(form.get("expiry_date") || "").trim() || null;
     const file = form.get("file");
 
-    if (!employee_code || !business_code || !CATEGORIES.includes(category)) {
+    if (!CATEGORIES.includes(category) || custom_label.length > 120 || (expiry_date && !/^\d{4}-\d{2}-\d{2}$/.test(expiry_date))) {
       return json({ error: "Invalid input" }, 400);
     }
     if (!(file instanceof File)) return json({ error: "File required" }, 400);
     if (file.size > MAX_BYTES) return json({ error: "File exceeds 10MB" }, 400);
 
     // Resolve business + employee
-    const { data: biz } = await admin.from("businesses").select("id").eq("business_code", business_code).maybeSingle();
-    if (!biz) return json({ error: "Business not found" }, 404);
-    const { data: emp } = await admin.from("employees").select("id").eq("employee_code", employee_code).eq("business_id", biz.id).eq("active", true).maybeSingle();
-    if (!emp) return json({ error: "Employee not found" }, 404);
+    const staff = await resolveStaff(admin, req, "documents", employee_code, business_code);
+    if (!staff.ok) return json({ error: staff.error }, staff.status);
+    const biz = { id: staff.businessId }, emp = { id: staff.employeeId };
 
     const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
     const key = `${biz.id}/${emp.id}/${crypto.randomUUID()}-${safeName}`;
@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
       contentType: file.type || "application/octet-stream",
       upsert: false,
     });
-    if (upErr) return json({ error: `Upload failed: ${upErr.message}` }, 500);
+    if (upErr) { console.error("employee-doc-upload storage", upErr.message); return json({ error: "Upload failed" }, 500); }
 
     const { data: docId, error: rpcErr } = await admin.rpc("insert_my_employee_document", {
       _employee_code: employee_code,
@@ -53,11 +53,12 @@ Deno.serve(async (req) => {
     });
     if (rpcErr || !docId) {
       await admin.storage.from("employee-documents").remove([key]);
-      return json({ error: rpcErr?.message || "Insert failed" }, 500);
+      return json({ error: "Upload failed" }, 500);
     }
     return json({ id: docId, file_path: key });
   } catch (e) {
-    return json({ error: String(e?.message || e) }, 500);
+    console.error("employee-doc-upload failed", e);
+    return json({ error: "Upload failed" }, 500);
   }
 });
 

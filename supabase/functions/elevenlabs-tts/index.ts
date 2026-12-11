@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { allow, TOO_MANY } from "../_shared/usageLimit.ts";
 import { getCaller, serviceClient } from "../_shared/auth.ts";
 
 const corsHeaders = {
@@ -21,7 +22,14 @@ serve(async (req) => {
       });
     }
 
-    const { text, voiceId } = await req.json();
+    if (!(await allow(serviceClient(), "tts", caller.userId, 300, 3600))) {
+      return new Response(JSON.stringify({ error: TOO_MANY }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
+
+    const { text, voiceId } = await req.json().catch(() => ({}));
+    if (typeof text !== "string" || (voiceId != null && (typeof voiceId !== "string" || !/^[A-Za-z0-9]{10,40}$/.test(voiceId)))) {
+      return new Response(JSON.stringify({ error: "Invalid request" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     const ELEVENLABS_API_KEY = Deno.env.get("ELEVENLABS_API_KEY");
 
     if (!ELEVENLABS_API_KEY) {

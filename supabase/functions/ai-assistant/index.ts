@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { allow, TOO_MANY, AI_PER_HOUR } from "../_shared/usageLimit.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { getCaller, hasBusinessRole, jsonError } from "../_shared/auth.ts";
 
@@ -183,6 +184,9 @@ serve(async (req) => {
       return jsonError("Forbidden", 403, corsHeaders);
     }
 
+
+    if (!Array.isArray(messages) || messages.length > 200) return jsonError("Invalid request", 400, corsHeaders);
+    if (!(await allow(supabase, "ai", caller.userId, AI_PER_HOUR, 3600))) return jsonError(TOO_MANY, 429, corsHeaders);
 
     // Get business name for simple queries (lightweight lookup)
     const businessNameRes = await supabase.from("businesses").select("name").eq("id", businessId).single();

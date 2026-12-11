@@ -1,4 +1,5 @@
 import { corsHeaders } from "npm:@supabase/supabase-js@2/cors";
+import { allow, badTokenBlocked, noteBadToken, ipOf, TOO_MANY } from "../_shared/usageLimit.ts";
 import { renderBrandedEmail, details, p, button } from "../_shared/emailLayout.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -40,8 +41,9 @@ async function handleSign(req: Request) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({ error: "Please choose a date" }, 400);
   if (!signature.startsWith("data:image/png;base64,") || signature.length > 600000) return json({ error: "Please sign again" }, 400);
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  if (await badTokenBlocked(db, req) || !(await allow(db, "runsheet_sign", ipOf(req), 10, 3600))) return json({ error: TOO_MANY }, 429);
   const { data: rs } = await db.from("crm_runsheets").select("id, business_id, lead_id, internal_share_token, event_order_number, revision, client_signed_at").eq("id", id).eq("share_token", t).maybeSingle();
-  if (!rs) return json({ error: "Run sheet not found" }, 404);
+  if (!rs) { await noteBadToken(db, req); return json({ error: "Run sheet not found" }, 404); }
   if (rs.client_signed_at) return json({ error: "This run sheet has already been signed" }, 409);
   const patch = { client_sign_name: name, client_sign_date: date, client_signature: signature, client_signed_at: new Date().toISOString() };
   const { error } = await db.from("crm_runsheets").update(patch).eq("id", id);
@@ -89,8 +91,9 @@ Deno.serve(async (req) => {
     const id = url.searchParams.get("id") || ""; const t = url.searchParams.get("t") || "";
     if (!UUID.test(id) || !UUID.test(t)) return json({ error: "Invalid link" }, 400);
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+    if (await badTokenBlocked(db, req)) return json({ error: TOO_MANY }, 429);
     const { data: rs } = await db.from("crm_runsheets").select("*").eq("id", id).or(`share_token.eq.${t},internal_share_token.eq.${t}`).maybeSingle();
-    if (!rs) return json({ error: "Run sheet not found" }, 404);
+    if (!rs) { await noteBadToken(db, req); return json({ error: "Run sheet not found" }, 404); }
     const internal = rs.internal_share_token === t;
     const [lead, booking, biz, sel, settings] = await Promise.all([
       rs.lead_id ? db.from("crm_leads").select("full_name, phone, event_type, venue_space").eq("id", rs.lead_id).maybeSingle() : { data: null },

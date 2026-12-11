@@ -4680,6 +4680,28 @@ export type Database = {
           },
         ]
       }
+      usage_limit_events: {
+        Row: {
+          bucket: string
+          created_at: string
+          id: number
+          subject: string
+        }
+        ComputedFields: never
+        Insert: {
+          bucket: string
+          created_at?: string
+          id?: never
+          subject: string
+        }
+        Update: {
+          bucket?: string
+          created_at?: string
+          id?: never
+          subject?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           business_id: string | null
@@ -4933,6 +4955,10 @@ export type Database = {
           _employee_code: string
         }
         Returns: string
+      }
+      email_recipient_allowed: {
+        Args: { _business_ids: string[]; _email: string }
+        Returns: boolean
       }
       fsl_reset_forms: { Args: { _business_id: string }; Returns: undefined }
       fsl_resolve_staff: {
@@ -5321,6 +5347,10 @@ export type Database = {
         Args: { _business_code: string; _business_name: string }
         Returns: string
       }
+      reset_crm_calendar_token: {
+        Args: { _business_id: string }
+        Returns: string
+      }
       save_menu_selection: {
         Args: { _items: Json; _selection: Json }
         Returns: Json
@@ -5408,6 +5438,16 @@ export type Database = {
           _bsb: string
           _business_code: string
           _employee_code: string
+        }
+        Returns: boolean
+      }
+      usage_limit_hit: {
+        Args: {
+          _bucket: string
+          _max: number
+          _record?: boolean
+          _subject: string
+          _window_seconds: number
         }
         Returns: boolean
       }
