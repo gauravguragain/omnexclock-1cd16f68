@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { fetchPublicBusiness } from "@/lib/publicBusiness";
 import { supabase } from "@/integrations/supabase/client";
 import { Camera, Clock, Coffee, LogIn, LogOut, ArrowLeft, Delete, User, ShieldCheck, VideoOff, Sun, Moon } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -150,18 +151,12 @@ export default function KioskPage() {
   useEffect(() => {
     if (!urlBusinessCode) return;
     const loadBusiness = async () => {
-      const { data } = await supabase
-        .from("businesses_public" as any)
-        .select("name, logo_url, theme, status")
-        .eq("business_code", urlBusinessCode.toUpperCase())
-        .maybeSingle() as { data: { name: string; logo_url: string | null; theme: any; status: string } | null };
+      const { data, error } = await fetchPublicBusiness(urlBusinessCode);
+      if (!data && !error) {
+        toast({ title: "Business Unavailable", description: "This business was not found or is not currently active.", variant: "destructive" });
+        return;
+      }
       if (data) {
-        if (data.status === "suspended" || data.status === "deactivated") {
-          setBusinessName(data.name);
-          setBusinessLogo(data.logo_url);
-          toast({ title: "Business Unavailable", description: `This business has been ${data.status} by the platform administrator.`, variant: "destructive" });
-          return;
-        }
         setBusinessName(data.name);
         setBusinessLogo(data.logo_url);
         // Check if camera permission was already granted
@@ -176,13 +171,6 @@ export default function KioskPage() {
         } catch {
           // Permissions API not supported — fall back to prompt
           setStep("camera_permission");
-        }
-        if (data.theme && typeof data.theme === "object") {
-          const t = data.theme as Record<string, string>;
-          const root = document.documentElement;
-          Object.entries(t).forEach(([key, value]) => {
-            root.style.setProperty(`--${key}`, value);
-          });
         }
       }
     };

@@ -645,6 +645,13 @@
       "when": 1796994991551,
       "tag": "0091_tighten_employee_file_and_logo_access",
       "breakpoints": true
+    },
+    {
+      "idx": 92,
+      "version": "7",
+      "when": 1796995205677,
+      "tag": "0092_lock_public_staff_list_add_minimal_lookups",
+      "breakpoints": true
     }
   ]
 }

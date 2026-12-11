@@ -5181,6 +5181,13 @@ export type Database = {
           reaction: string
         }[]
       }
+      get_public_business: {
+        Args: { _business_code: string }
+        Returns: {
+          logo_url: string
+          name: string
+        }[]
+      }
       get_roster_admin_departments: {
         Args: { _business_id: string }
         Returns: string[]
@@ -5219,6 +5226,10 @@ export type Database = {
       is_owner_of_business:
         | { Args: { _business_id: string }; Returns: boolean }
         | { Args: { _business_id: string; _user_id: string }; Returns: boolean }
+      is_portal_supervisor: {
+        Args: { _business_code: string; _employee_code: string }
+        Returns: boolean
+      }
       is_published_dish_photo: { Args: { _path: string }; Returns: boolean }
       is_roster_admin_of_business: {
         Args: { _business_id: string }

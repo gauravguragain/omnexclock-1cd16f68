@@ -3,6 +3,7 @@ import { useActionLock } from "@/contexts/ActionLockContext";
 import WalkthroughTour from "@/components/WalkthroughTour";
 import { portalTourSteps } from "@/components/tourSteps";
 import { useParams } from "react-router-dom";
+import { fetchIsPortalSupervisor, fetchPublicBusiness } from "@/lib/publicBusiness";
 import { supabase } from "@/integrations/supabase/client";
 import { openRunsheet } from "@/lib/runsheet";
 import { useBusiness } from "@/contexts/BusinessContext";
@@ -268,19 +269,13 @@ function TodayTab({ employeeCode, businessCode, shifts, employeeName, businessNa
       const bizCode = businessCode?.toUpperCase() || null;
 
       // Resolve business_id once if we have a bizCode, then run both queries in parallel
-      let empQuery = supabase.from("employees_public" as any).select("job_title").eq("employee_code", employeeCode).eq("active", true) as any;
-      if (bizCode) {
-        const { data: bizData } = await supabase.from("businesses_public" as any).select("id").eq("business_code", bizCode).maybeSingle() as { data: { id: string } | null };
-        if (bizData) empQuery = empQuery.eq("business_id", bizData.id);
-      }
-
-      const [{ data: empData }, { data: eventsData }] = await Promise.all([
-        empQuery.maybeSingle(),
+      
+      const [isSupervisor, { data: eventsData }] = await Promise.all([
+        fetchIsPortalSupervisor(employeeCode, bizCode),
         supabase.rpc("get_employee_day_events", { _employee_code: employeeCode, _business_code: businessCode }),
       ]);
 
-      const jobTitle = (empData?.job_title || "").toLowerCase();
-      setIsSupervisorOrManager(jobTitle === "supervisor" || jobTitle === "manager");
+      setIsSupervisorOrManager(isSupervisor);
       setAllEvents(eventsData || []);
       setLoading(false);
     };
@@ -472,17 +467,10 @@ export default function PortalPage() {
   useEffect(() => {
     if (!urlBusinessCode) return;
     const loadBusiness = async () => {
-      const { data } = await supabase
-        .from("businesses_public" as any)
-        .select("name, logo_url, theme")
-        .eq("business_code", urlBusinessCode.toUpperCase())
-        .maybeSingle() as { data: { name: string; logo_url: string | null; theme: any } | null };
+      const { data } = await fetchPublicBusiness(urlBusinessCode);
       if (data) {
         setBusinessName(data.name);
         setBusinessLogo(data.logo_url);
-        if (data.theme) {
-          applyTheme(data.theme as any);
-        }
       }
     };
     loadBusiness();

@@ -13,38 +13,34 @@ const MAX_RETRIES = 4;
 const RETRY_DELAY = 1200;
 
 async function fetchBusiness(code: string, retries = MAX_RETRIES): Promise<{ data: { business_code: string; status: string } | null; error: any }> {
+  const businessCode = code.trim().toUpperCase();
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      // Use direct fetch to bypass service worker cache on problematic devices
+      // Use direct fetch to bypass service worker cache on problematic devices.
+      // The lookup returns a row only for an active business with this exact code.
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
       const supabaseKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
-      const url = `${supabaseUrl}/rest/v1/businesses_public?select=business_code,status&business_code=eq.${encodeURIComponent(code)}`;
-      
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 10000);
-      
-      const response = await fetch(url, {
-        method: 'GET',
+      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/get_public_business`, {
+        method: "POST",
         headers: {
-          'apikey': supabaseKey,
-          'Authorization': `Bearer ${supabaseKey}`,
-          'Accept': 'application/json',
-          'Cache-Control': 'no-cache, no-store',
-          'Pragma': 'no-cache',
+          apikey: supabaseKey,
+          Authorization: `Bearer ${supabaseKey}`,
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          "Cache-Control": "no-cache, no-store",
+          Pragma: "no-cache",
         },
-        cache: 'no-store',
+        body: JSON.stringify({ _business_code: businessCode }),
+        cache: "no-store",
         signal: controller.signal,
       });
-      
       clearTimeout(timeoutId);
-      
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const rows = await response.json();
-      const data = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
-      return { data, error: null };
+      const found = Array.isArray(rows) && rows.length > 0;
+      return { data: found ? { business_code: businessCode, status: "active" } : null, error: null };
     } catch (err) {
       console.warn(`[PortalEntry] Attempt ${attempt}/${retries} failed:`, err);
       if (attempt < retries) await new Promise(r => setTimeout(r, RETRY_DELAY * attempt));
@@ -107,7 +103,7 @@ export default function EmployeePortalEntry() {
     }
 
     if (!data) {
-      toast({ title: "Business Not Found", description: "No business found with that code. Please check and try again.", variant: "destructive" });
+      toast({ title: "Business Not Found", description: "No active business found with that code. Please check and try again.", variant: "destructive" });
       setLoading(false);
       return;
     }
