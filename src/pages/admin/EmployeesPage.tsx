@@ -1,4 +1,5 @@
 import { useEffect, useState, useMemo } from "react";
+import { EMPLOYEE_CODE_MAX, generateEmployeeCode, isValidEmployeeCode } from "@/lib/employeeCode";
 import { useActionLock } from "@/contexts/ActionLockContext";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
@@ -44,14 +45,6 @@ const EMPTY_FORM: EmployeeForm = {
 };
 
 const STEPS = ["Personal Details", "Payroll Setup", "Bank Details", "System Access"];
-
-function generateEmployeeCode(existing: string[]): string {
-  for (let i = 1; i <= 9999; i++) {
-    const code = String(i).padStart(4, "0");
-    if (!existing.includes(code)) return code;
-  }
-  return String(Date.now()).slice(-4);
-}
 
 export default function EmployeesPage() {
   const { runAction } = useActionLock();
@@ -128,8 +121,8 @@ export default function EmployeesPage() {
     }
     if (s === 3) {
       const trimmedCode = form.employee_code.trim();
-      if (!/^\d{4}$/.test(trimmedCode)) {
-        toast({ title: "Validation Error", description: "Employee code must be exactly 4 digits.", variant: "destructive" });
+      if (!isValidEmployeeCode(trimmedCode)) {
+        toast({ title: "Validation Error", description: "Employee code must be 4 to 6 digits.", variant: "destructive" });
         return false;
       }
       const duplicate = employees.find(
@@ -510,13 +503,13 @@ export default function EmployeesPage() {
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label>Employee Code *</Label>
-                <p className="text-xs text-muted-foreground">4-digit code used for kiosk access and employee portal.</p>
+                <p className="text-xs text-muted-foreground">4 to 6 digit code used for kiosk access and employee portal.</p>
                 <div className="flex gap-2">
                   <Input
                     value={form.employee_code}
-                    onChange={(e) => setForm({ ...form, employee_code: e.target.value.replace(/[^0-9]/g, "").slice(0, 4) })}
+                    onChange={(e) => setForm({ ...form, employee_code: e.target.value.replace(/[^0-9]/g, "").slice(0, EMPLOYEE_CODE_MAX) })}
                     placeholder="0001"
-                    maxLength={4}
+                    maxLength={EMPLOYEE_CODE_MAX}
                     className="font-mono text-lg tracking-wider"
                   />
                   {!editing && (

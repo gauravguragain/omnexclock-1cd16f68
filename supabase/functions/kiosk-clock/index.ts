@@ -29,6 +29,9 @@ function getSafeErrorMessage(error: any): string {
   return "Unable to process request. Please try again.";
 }
 
+const INCORRECT_CODE = "Incorrect code. Please try again.";
+const LOCKED_OUT = "Too many incorrect attempts. Please wait 15 minutes and try again.";
+
 const VALID_EVENT_TYPES = ["clock_in", "clock_out", "break_start", "break_end"];
 const CODE_REGEX = /^[0-9A-Za-z\-]{1,20}$/;
 const MAX_PHOTO_SIZE = 5_000_000; // ~3.5MB base64
@@ -38,7 +41,7 @@ serve(async (req) => {
     return new Response(null, { headers: corsHeaders });
   }
 
-  const clientIp = req.headers.get("x-forwarded-for") || "unknown";
+  const clientIp = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim() || "unknown";
 
   if (!checkRateLimit(clientIp)) {
     return new Response(
@@ -65,8 +68,8 @@ serve(async (req) => {
 
     // Input validation
     if (!employee_code || typeof employee_code !== "string" || !CODE_REGEX.test(employee_code)) {
-      return new Response(JSON.stringify({ error: "Invalid employee code format" }), {
-        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      return new Response(JSON.stringify({ error: INCORRECT_CODE }), {
+        status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
@@ -82,47 +85,54 @@ serve(async (req) => {
       });
     }
 
-    // Validate employee (scoped to business if business_code provided)
-    let employeeQuery = supabase
-      .from("employees")
-      .select("id, name, active, business_id")
-      .eq("employee_code", employee_code);
-
-    if (business_code && typeof business_code === "string") {
-      const { data: biz } = await supabase
-        .from("businesses")
-        .select("id")
-        .eq("business_code", business_code)
-        .maybeSingle();
-      if (biz) {
-        employeeQuery = employeeQuery.eq("business_id", biz.id);
-      }
-    }
-
-    const { data: employee, error: empError } = await employeeQuery.maybeSingle();
-
-    if (empError || !employee) {
-      // Log failed attempt
-    // Try to find the business_id for audit logging
-    let invalidBizId: string | null = null;
-    if (business_code && typeof business_code === "string") {
-      const { data: biz2 } = await supabase.from("businesses").select("id").eq("business_code", business_code).maybeSingle();
-      if (biz2) invalidBizId = biz2.id;
-    }
-    await supabase.from("audit_logs").insert({
-      user_id: null,
-      action: "kiosk_invalid_code",
-      details: { employee_code, ip: clientIp },
-      business_id: invalidBizId,
-    });
-      return new Response(JSON.stringify({ error: "Invalid employee code" }), {
-        status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    // Lockout: 5 different wrong codes from one address in 15 minutes.
+    const { data: locked } = await supabase.rpc("pin_guard_locked", { _ip: clientIp });
+    if (locked === true) {
+      return new Response(JSON.stringify({ error: LOCKED_OUT }), {
+        status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
-    if (!employee.active) {
-      return new Response(JSON.stringify({ error: "Employee is deactivated" }), {
-        status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    // Validate employee, always inside the business the kiosk belongs to.
+    const businessCode = typeof business_code === "string" ? business_code.trim().toUpperCase() : "";
+    let businessId: string | null = null;
+    if (businessCode) {
+      const { data: biz } = await supabase
+        .from("businesses")
+        .select("id")
+        .eq("business_code", businessCode)
+        .maybeSingle();
+      businessId = biz?.id ?? null;
+    }
+
+    let employee: { id: string; name: string; active: boolean; business_id: string } | null = null;
+    if (businessId) {
+      const { data } = await supabase
+        .from("employees")
+        .select("id, name, active, business_id")
+        .eq("employee_code", employee_code)
+        .eq("business_id", businessId)
+        .maybeSingle();
+      employee = data;
+    }
+
+    // Unknown business, unknown code and deactivated staff all get the same answer.
+    if (!employee || !employee.active) {
+      const { data: nowLocked } = await supabase.rpc("pin_guard_fail", {
+        _source: "kiosk",
+        _ip: clientIp,
+        _business_code: businessCode,
+        _code: employee_code,
+        _employee_id: employee?.id ?? null,
+      });
+      await supabase.from("audit_logs").insert({
+        user_id: null,
+        action: "kiosk_invalid_code",
+        details: { ip: clientIp },
+        business_id: businessId,
+      });
+      return new Response(JSON.stringify({ error: nowLocked === true ? LOCKED_OUT : INCORRECT_CODE }), {
+        status: nowLocked === true ? 429 : 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 

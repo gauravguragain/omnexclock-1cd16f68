@@ -144,7 +144,7 @@ serve(async (req) => {
           details([["Full name", body.employeeName], ["Position", body.jobTitle || "Team Member"], ["Department", body.department || "General"], ["Employee code", code, { raw: true }]]) +
           heading("Getting started") +
           p(`<strong>1. Access the employee portal</strong><br/>Visit <a href="${esc(portalUrl)}" style="color:${C.goldDark};">${esc(portalUrl)}</a> and enter your business code: <strong>${esc(body.businessCode || "")}</strong>`) +
-          p(`<strong>2. Log in with your employee code</strong><br/>Use your 4-digit code <strong>${esc(body.employeeCode || "—")}</strong> to access your shifts, timesheets and more.`) +
+          p(`<strong>2. Log in with your employee code</strong><br/>Use your code <strong>${esc(body.employeeCode || "—")}</strong> to access your shifts, timesheets and more.`) +
           p(`<strong>3. Explore your portal</strong><br/>View upcoming shifts, check your timesheets, submit leave requests and stay connected via the team forum.`) +
           heading("On the portal you can") +
           p(`Today's overview · View roster · View timesheets · Team forum · Submit requests · Notifications`) +

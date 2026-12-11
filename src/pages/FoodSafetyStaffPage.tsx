@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { EMPLOYEE_CODE_MAX, EMPLOYEE_CODE_MIN, LOCKED_OUT_MESSAGE, isLockoutError } from "@/lib/employeeCode";
 import { useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -88,7 +89,7 @@ export default function FoodSafetyStaffPage() {
 
   const login = async () => {
     const { data, error } = await supabase.rpc("fsl_staff_login" as any, { _code: pin, _business_code: bc });
-    if (error || !data) { toast.error(error && isNetErr(error) ? "You're offline — connect to sign in" : "PIN not recognised — food safety logs are for active BOH staff only"); setPin(""); return; }
+    if (error || !data) { toast.error(error && isLockoutError(error) ? LOCKED_OUT_MESSAGE : error && isNetErr(error) ? "You're offline — connect to sign in" : "PIN not recognised — food safety logs are for active BOH staff only"); setPin(""); return; }
     sessionStorage.setItem("fsl_pin", pin); sessionStorage.setItem("fsl_staff", JSON.stringify(data));
     setCode(pin); setStaff(data as any); setPin("");
   };
@@ -148,13 +149,13 @@ export default function FoodSafetyStaffPage() {
       <ShieldCheck className="h-12 w-12 text-primary mx-auto" />
       <h1 className="text-xl font-semibold mt-3">Food Safety Logs</h1>
       <p className="text-sm text-muted-foreground mt-1">Enter your staff PIN</p>
-      <div className="flex justify-center gap-3 my-6">{[0, 1, 2, 3].map((i) => <div key={i} className={`h-4 w-4 rounded-full ${pin.length > i ? "bg-primary" : "bg-muted"}`} />)}</div>
+      <div className="flex justify-center gap-3 my-6">{Array.from({ length: Math.max(EMPLOYEE_CODE_MIN, pin.length) }, (_, i) => i).map((i) => <div key={i} className={`h-4 w-4 rounded-full ${pin.length > i ? "bg-primary" : "bg-muted"}`} />)}</div>
       <div className="grid grid-cols-3 gap-3">
         {["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"].map((k) => k === "" ? <div key="x" /> : (
-          <button key={k} onClick={() => setPin((p) => (k === "⌫" ? p.slice(0, -1) : (p + k).slice(0, 8)))} className="h-16 rounded-2xl border border-zinc-300 bg-zinc-100 text-zinc-950 dark:border-zinc-300 dark:bg-zinc-100 dark:text-zinc-950 text-2xl font-semibold active:scale-95 flex items-center justify-center">{k === "⌫" ? <Delete className="h-6 w-6" /> : k}</button>
+          <button key={k} onClick={() => setPin((p) => (k === "⌫" ? p.slice(0, -1) : (p + k).slice(0, EMPLOYEE_CODE_MAX)))} className="h-16 rounded-2xl border border-zinc-300 bg-zinc-100 text-zinc-950 dark:border-zinc-300 dark:bg-zinc-100 dark:text-zinc-950 text-2xl font-semibold active:scale-95 flex items-center justify-center">{k === "⌫" ? <Delete className="h-6 w-6" /> : k}</button>
         ))}
       </div>
-      <Button size="lg" className="w-full h-14 mt-5" disabled={pin.length < 4} onClick={login}>Sign in</Button>
+      <Button size="lg" className="w-full h-14 mt-5" disabled={pin.length < EMPLOYEE_CODE_MIN} onClick={login}>Sign in</Button>
       <button className="text-xs text-muted-foreground mt-6" onClick={() => { localStorage.removeItem(BC_KEY); setBc(""); }}>Business: {bc} · change</button>
     </div>
   );

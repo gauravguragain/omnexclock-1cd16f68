@@ -4,9 +4,10 @@ import WalkthroughTour from "@/components/WalkthroughTour";
 import { portalTourSteps } from "@/components/tourSteps";
 import { useParams } from "react-router-dom";
 import { fetchIsPortalSupervisor, fetchPublicBusiness } from "@/lib/publicBusiness";
+import { EMPLOYEE_CODE_MAX, EMPLOYEE_CODE_MIN, INCORRECT_CODE_MESSAGE, isValidEmployeeCode } from "@/lib/employeeCode";
 import { supabase } from "@/integrations/supabase/client";
 import { openRunsheet } from "@/lib/runsheet";
-import { useBusiness } from "@/contexts/BusinessContext";
+import { useBusiness, defaultTheme } from "@/contexts/BusinessContext";
 import NotificationBell from "@/components/NotificationBell";
 import { useEmployeeNotifications } from "@/hooks/useNotifications";
 import { Button } from "@/components/ui/button";
@@ -471,6 +472,7 @@ export default function PortalPage() {
       if (data) {
         setBusinessName(data.name);
         setBusinessLogo(data.logo_url);
+        if (data.theme) applyTheme({ ...defaultTheme, ...data.theme });
       }
     };
     loadBusiness();
@@ -478,7 +480,7 @@ export default function PortalPage() {
   }, [urlBusinessCode]);
 
   const handleNumpadClick = (num: string) => {
-    if (code.length < 4) setCode(prev => prev + num);
+    if (code.length < EMPLOYEE_CODE_MAX) setCode(prev => prev + num);
   };
 
   const fetchPortalData = async (employeeCodeValue: string) => {
@@ -516,8 +518,8 @@ export default function PortalPage() {
   };
 
   const handleLogin = async () => {
-    if (!/^\d{4}$/.test(code)) {
-      toast({ title: "Invalid Code", description: "Please enter your 4-digit employee code.", variant: "destructive" });
+    if (!isValidEmployeeCode(code)) {
+      toast({ title: "Invalid Code", description: "Please enter your employee code.", variant: "destructive" });
       setCode("");
       return;
     }
@@ -527,7 +529,7 @@ export default function PortalPage() {
       try {
         const ok = await fetchPortalData(code);
         if (!ok) {
-          toast({ title: "Invalid Code", description: "Employee not found.", variant: "destructive" });
+          toast({ title: "Invalid Code", description: INCORRECT_CODE_MESSAGE, variant: "destructive" });
           setLoading(false);
           return;
         }
@@ -861,7 +863,7 @@ export default function PortalPage() {
 
         <Card className="w-full max-w-sm gold-border border gold-glow">
           <CardContent className="p-6 space-y-4">
-            <p className="text-center text-sm text-muted-foreground">Enter your 4-digit employee code</p>
+            <p className="text-center text-sm text-muted-foreground">Enter your employee code</p>
             <Input
               value={code}
               readOnly
@@ -885,7 +887,7 @@ export default function PortalPage() {
                 <Delete className="h-6 w-6" />
               </Button>
             </div>
-            <Button className="w-full h-14 text-lg touch-active btn-press" onClick={handleLogin} disabled={code.length !== 4 || loading}>
+            <Button className="w-full h-14 text-lg touch-active btn-press" onClick={handleLogin} disabled={code.length < EMPLOYEE_CODE_MIN || loading}>
               {loading ? "Loading..." : "View My Portal"}
             </Button>
           </CardContent>

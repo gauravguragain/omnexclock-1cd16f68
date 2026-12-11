@@ -15,7 +15,7 @@ export const adminTourSteps: TourStep[] = [
   },
   {
     title: "Employees",
-    description: "Add, edit, and manage your team. Each employee gets a unique 4-digit code they'll use to clock in via the kiosk or portal. You can set their pay rates and departments here.",
+    description: "Add, edit, and manage your team. Each employee gets a unique code they'll use to clock in via the kiosk or portal. You can set their pay rates and departments here.",
     icon: <Users className="h-5 w-5 text-primary" />,
     highlight: '[data-tour="employees"]',
   },
@@ -66,7 +66,7 @@ export const adminTourSteps: TourStep[] = [
 export const portalTourSteps: TourStep[] = [
   {
     title: "Welcome to the Employee Portal!",
-    description: "This is your personal hub. Use your 4-digit employee code to access your shifts, timesheets, and more. Let's walk you through what's available.",
+    description: "This is your personal hub. Use your employee code to access your shifts, timesheets, and more. Let's walk you through what's available.",
     icon: <Users className="h-5 w-5 text-primary" />,
   },
   {

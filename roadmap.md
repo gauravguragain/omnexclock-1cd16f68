@@ -19,3 +19,5 @@
 - [x] Catering list: green event status within 7 days; no payment status column (prepaid).
 
 - [x] Catering delivery: address autocomplete dropdown + auto distance on select
+- [ ] PIN brute-force protection for kiosk-clock and fsl_staff_login: 5 failures per 15 min per IP/device (and per employee where identifiable), lockout logged to audit_logs, one generic error, 6-digit code support.
+- [ ] Audit every backend function (caller verification, role + business membership, input validation); show findings table first, then fix per the user's rules for admin, email, file-link, AI and public functions.

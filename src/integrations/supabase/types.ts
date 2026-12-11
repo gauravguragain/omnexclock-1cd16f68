@@ -4300,6 +4300,37 @@ export type Database = {
           },
         ]
       }
+      pin_failed_attempts: {
+        Row: {
+          business_code: string
+          code_hash: string
+          created_at: string
+          employee_id: string | null
+          id: string
+          ip: string
+          source: string
+        }
+        ComputedFields: never
+        Insert: {
+          business_code?: string
+          code_hash: string
+          created_at?: string
+          employee_id?: string | null
+          id?: string
+          ip: string
+          source: string
+        }
+        Update: {
+          business_code?: string
+          code_hash?: string
+          created_at?: string
+          employee_id?: string | null
+          id?: string
+          ip?: string
+          source?: string
+        }
+        Relationships: []
+      }
       portal_code_attempts: {
         Row: {
           business_code: string
@@ -5186,6 +5217,7 @@ export type Database = {
         Returns: {
           logo_url: string
           name: string
+          theme: Json
         }[]
       }
       get_roster_admin_departments: {
@@ -5266,6 +5298,20 @@ export type Database = {
       next_employee_invoice_number: {
         Args: { _employee_id: string }
         Returns: number
+      }
+      pin_guard_fail: {
+        Args: {
+          _business_code: string
+          _code: string
+          _employee_id?: string
+          _ip: string
+          _source: string
+        }
+        Returns: boolean
+      }
+      pin_guard_locked: {
+        Args: { _employee_id?: string; _ip: string; _source?: string }
+        Returns: boolean
       }
       portal_rate_guard: {
         Args: { _business_code: string; _code: string }

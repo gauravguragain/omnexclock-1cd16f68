@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { fetchPublicBusiness } from "@/lib/publicBusiness";
+import { EMPLOYEE_CODE_MAX, EMPLOYEE_CODE_MIN, INCORRECT_CODE_MESSAGE, LOCKED_OUT_MESSAGE, isLockoutError, isValidEmployeeCode } from "@/lib/employeeCode";
 import { supabase } from "@/integrations/supabase/client";
 import { Camera, Clock, Coffee, LogIn, LogOut, ArrowLeft, Delete, User, ShieldCheck, VideoOff, Sun, Moon } from "lucide-react";
 import { useTheme } from "next-themes";
@@ -159,6 +160,12 @@ export default function KioskPage() {
       if (data) {
         setBusinessName(data.name);
         setBusinessLogo(data.logo_url);
+        if (data.theme) {
+          const root = document.documentElement;
+          Object.entries(data.theme).forEach(([key, value]) => {
+            root.style.setProperty(`--${key}`, value);
+          });
+        }
         // Check if camera permission was already granted
         try {
           const permStatus = await navigator.permissions.query({ name: "camera" as PermissionName });
@@ -207,6 +214,7 @@ export default function KioskPage() {
 
   const getEmployeeStatusByCode = async (employeeCode: string): Promise<{ id: string; name: string; status: EmployeeStatus } | null> => {
     const { data, error } = await supabase.rpc("get_employee_status", { _employee_code: employeeCode, _business_code: urlBusinessCode?.toUpperCase() || null });
+    if (error && isLockoutError(error)) throw new Error(LOCKED_OUT_MESSAGE);
     if (error || !data || data.length === 0) return null;
     const row = data[0];
     return {
@@ -353,13 +361,13 @@ export default function KioskPage() {
   }, [stopCamera, submitClock]);
 
   const handleNumpadClick = (num: string) => {
-    if (code.length < 4) setCode((prev) => prev + num);
+    if (code.length < EMPLOYEE_CODE_MAX) setCode((prev) => prev + num);
   };
 
   const handleSubmitCode = async () => {
     if (!code) return;
-    if (!/^\d{4}$/.test(code)) {
-      toast({ title: "Invalid Code", description: "Please enter a valid employee code.", variant: "destructive" });
+    if (!isValidEmployeeCode(code)) {
+      toast({ title: "Invalid Code", description: INCORRECT_CODE_MESSAGE, variant: "destructive" });
       setCode("");
       return;
     }
@@ -368,7 +376,7 @@ export default function KioskPage() {
       try {
         const result = await getEmployeeStatusByCode(code);
         if (!result) {
-          toast({ title: "Invalid Code", description: "Employee not found. Please try again.", variant: "destructive" });
+          toast({ title: "Invalid Code", description: INCORRECT_CODE_MESSAGE, variant: "destructive" });
           setCode("");
           setLoading(false);
           return;
@@ -378,8 +386,10 @@ export default function KioskPage() {
         setEmployeeStatus(result.status);
         codeRef.current = code;
         setStep("action_select");
-      } catch {
-        toast({ title: "Error", description: "Unable to verify employee code.", variant: "destructive" });
+      } catch (e: any) {
+        const locked = e?.message === LOCKED_OUT_MESSAGE;
+        toast({ title: locked ? "Locked" : "Error", description: locked ? LOCKED_OUT_MESSAGE : "Unable to verify employee code.", variant: "destructive" });
+        if (locked) setCode("");
       }
       setLoading(false);
     });
@@ -569,7 +579,7 @@ export default function KioskPage() {
                 <Delete className="h-5 w-5 sm:h-6 sm:w-6 md:h-7 md:w-7" />
               </Button>
             </div>
-            <Button className="w-full h-11 sm:h-12 md:h-14 text-base sm:text-lg md:text-xl" onClick={handleSubmitCode} disabled={code.length !== 4 || loading}>
+            <Button className="w-full h-11 sm:h-12 md:h-14 text-base sm:text-lg md:text-xl" onClick={handleSubmitCode} disabled={code.length < EMPLOYEE_CODE_MIN || loading}>
               {loading ? "Verifying..." : "Continue"}
             </Button>
           </CardContent>

@@ -1,8 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
 import { useParams } from "react-router-dom";
 import { fetchIsPortalSupervisor, fetchPublicBusiness } from "@/lib/publicBusiness";
+import { EMPLOYEE_CODE_MAX, EMPLOYEE_CODE_MIN, INCORRECT_CODE_MESSAGE, isValidEmployeeCode } from "@/lib/employeeCode";
 import { supabase } from "@/integrations/supabase/client";
-import { useBusiness } from "@/contexts/BusinessContext";
+import { useBusiness, defaultTheme } from "@/contexts/BusinessContext";
 import { useActionLock } from "@/contexts/ActionLockContext";
 import { usePortalData, PortalShift, TimesheetEntry } from "@/hooks/usePortalData";
 import { useEmployeeNotifications } from "@/hooks/useNotifications";
@@ -395,6 +396,7 @@ export default function PortalPageV2() {
       if (data) {
         setBusinessName(data.name);
         setBusinessLogo(data.logo_url);
+        if (data.theme) applyTheme({ ...defaultTheme, ...data.theme });
       }
     };
     loadBusiness();
@@ -405,21 +407,21 @@ export default function PortalPageV2() {
 
   /* ── Login handler ─────────────────────────────── */
   const handleLogin = async () => {
-    if (!/^\d{4}$/.test(code)) {
-      toast({ title: "Invalid Code", description: "Please enter your 4-digit employee code.", variant: "destructive" });
+    if (!isValidEmployeeCode(code)) {
+      toast({ title: "Invalid Code", description: "Please enter your employee code.", variant: "destructive" });
       setCode("");
       return;
     }
     await runAction(async () => {
       const ok = await portal.login(code, bizCode);
       if (!ok) {
-        toast({ title: "Invalid Code", description: "Employee not found.", variant: "destructive" });
+        toast({ title: "Invalid Code", description: INCORRECT_CODE_MESSAGE, variant: "destructive" });
       }
     });
   };
 
   const handleNumpadClick = (num: string) => {
-    if (code.length < 4) setCode(prev => prev + num);
+    if (code.length < EMPLOYEE_CODE_MAX) setCode(prev => prev + num);
   };
 
   /* ── Timesheet history ─────────────────────────── */
@@ -598,7 +600,7 @@ export default function PortalPageV2() {
 
         <Card className="w-full max-w-sm gold-border border gold-glow">
           <CardContent className="p-6 space-y-4">
-            <p className="text-center text-sm text-muted-foreground">Enter your 4-digit employee code</p>
+            <p className="text-center text-sm text-muted-foreground">Enter your employee code</p>
             <Input value={code} readOnly className="text-center text-3xl tracking-[0.5em] font-mono h-16 bg-surface" placeholder="••••" />
             <div className="grid grid-cols-3 gap-2">
               {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(n => (
@@ -608,7 +610,7 @@ export default function PortalPageV2() {
               <Button variant="secondary" className="h-14 sm:h-16 text-2xl font-bold touch-active btn-press select-none" onClick={() => handleNumpadClick("0")}>0</Button>
               <Button variant="secondary" className="h-14 sm:h-16 touch-active btn-press select-none" onClick={() => setCode(p => p.slice(0, -1))}><Delete className="h-6 w-6" /></Button>
             </div>
-            <Button className="w-full h-14 text-lg touch-active btn-press" onClick={handleLogin} disabled={code.length !== 4 || portal.loading}>
+            <Button className="w-full h-14 text-lg touch-active btn-press" onClick={handleLogin} disabled={code.length < EMPLOYEE_CODE_MIN || portal.loading}>
               {portal.loading ? "Loading..." : "View My Portal"}
             </Button>
           </CardContent>
