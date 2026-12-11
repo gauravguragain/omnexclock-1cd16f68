@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { portalPayment, isValidPortalPin, PORTAL_PIN_LENGTH } from "@/lib/portalPin";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CreditCard, Save, Shield, Pencil, Lock, X } from "lucide-react";
+import { CreditCard, Save, Shield, Pencil, Lock, X, KeyRound } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 
 interface Props {
@@ -28,7 +28,7 @@ interface SavedDetails {
 
 export default function PaymentDetailsSection({ employeeCode, businessCode }: Props) {
   const { toast } = useToast();
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saved, setSaved] = useState<SavedDetails>({ abn: "", account_name: "", bsb: "", account_number: "" });
@@ -37,20 +37,29 @@ export default function PaymentDetailsSection({ employeeCode, businessCode }: Pr
   const [bsb, setBsb] = useState("");
   const [accountNumber, setAccountNumber] = useState("");
 
-  const load = async () => {
-    if (!employeeCode || !businessCode) return;
+  // Bank details stay locked until the staff member's PIN is accepted; the session
+  // token lives only in this screen's memory and lasts 15 minutes.
+  const [token, setToken] = useState<string | null>(null);
+  const [mode, setMode] = useState<"pin" | "setup">("pin");
+  const [pin, setPin] = useState("");
+  const [setupCode, setSetupCode] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [codeSent, setCodeSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [gateError, setGateError] = useState("");
+  const codes = { business_code: businessCode, employee_code: employeeCode };
+
+  const lock = (message = "") => {
+    setToken(null); setPin(""); setMode("pin"); setGateError(message);
+    setSaved({ abn: "", account_name: "", bsb: "", account_number: "" });
+    setAbn(""); setAccountName(""); setBsb(""); setAccountNumber("");
+  };
+
+  const load = async (t: string) => {
     setLoading(true);
-    const { data } = await supabase.rpc("get_my_payment_details", {
-      _employee_code: employeeCode,
-      _business_code: businessCode,
-    });
-    const row = Array.isArray(data) ? data[0] : null;
-    const next: SavedDetails = {
-      abn: row?.abn || "",
-      account_name: row?.account_name || "",
-      bsb: row?.bsb || "",
-      account_number: row?.account_number || "",
-    };
+    const res = await portalPayment<{ details: SavedDetails }>({ action: "get", token: t });
+    if (res.ok === false) { setLoading(false); lock(res.error); return; }
+    const next = res.details;
     setSaved(next);
     setAbn(next.abn ? fmtABN(next.abn) : "");
     setAccountName(next.account_name);
@@ -63,9 +72,48 @@ export default function PaymentDetailsSection({ employeeCode, businessCode }: Pr
   };
 
   useEffect(() => {
-    load();
+    lock();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [employeeCode, businessCode]);
+
+  const unlock = async (t: string) => { setToken(t); setGateError(""); setPin(""); setSetupCode(""); setNewPin(""); setCodeSent(false); await load(t); };
+
+  const submitPin = async () => {
+    if (!employeeCode || !businessCode) return;
+    setBusy(true); setGateError("");
+    const res = await portalPayment<{ token: string }>({ action: "login", ...codes, pin });
+    setBusy(false);
+    if (res.ok === false) {
+      if (res.reason === "no_pin") { setMode("setup"); setGateError("You have not set a PIN yet. Request a setup code to create one."); }
+      else setGateError(res.error);
+      setPin("");
+      return;
+    }
+    await unlock(res.token);
+  };
+
+  const requestCode = async () => {
+    if (!employeeCode || !businessCode) return;
+    setBusy(true); setGateError("");
+    const res = await portalPayment({ action: "request_code", ...codes });
+    setBusy(false);
+    if (res.ok === false) { setGateError(res.error); return; }
+    setCodeSent(true);
+    toast({ title: "Code sent", description: "Check the email address your manager has on file for you." });
+  };
+
+  const submitNewPin = async () => {
+    if (!employeeCode || !isValidPortalPin(newPin, employeeCode)) {
+      setGateError("Choose a 6-digit PIN that is different from your staff code.");
+      return;
+    }
+    setBusy(true); setGateError("");
+    const res = await portalPayment<{ token: string }>({ action: "set_pin", ...codes, code: setupCode, new_pin: newPin });
+    setBusy(false);
+    if (res.ok === false) { setGateError(res.error); return; }
+    toast({ title: "PIN saved", description: "Use this PIN whenever you open your payment details." });
+    await unlock(res.token);
+  };
 
   const cancelEdit = () => {
     setAbn(saved.abn ? fmtABN(saved.abn) : "");
@@ -82,17 +130,17 @@ export default function PaymentDetailsSection({ employeeCode, businessCode }: Pr
       return;
     }
     setSaving(true);
-    const { data, error } = await supabase.rpc("update_my_payment_details", {
-      _employee_code: employeeCode!,
-      _business_code: businessCode!,
-      _abn: abnDigits || null,
-      _account_name: accountName || null,
-      _bsb: bsb || null,
-      _account_number: accountNumber || null,
+    const res = await portalPayment({
+      action: "update", token,
+      abn: abnDigits || null,
+      account_name: accountName || null,
+      bsb: bsb || null,
+      account_number: accountNumber || null,
     });
     setSaving(false);
-    if (error || data === false) {
-      toast({ title: "Save failed", description: error?.message || "Could not update details.", variant: "destructive" });
+    if (res.ok === false) {
+      if (res.reason === "expired") { lock(res.error); return; }
+      toast({ title: "Save failed", description: res.error, variant: "destructive" });
       return;
     }
     toast({ title: "Payment details saved", description: "Your details are now locked. Tap Edit to change them." });
@@ -123,18 +171,63 @@ export default function PaymentDetailsSection({ employeeCode, businessCode }: Pr
               <CreditCard className="h-4 w-4 text-primary" /> Payment Details
               {!editing && hasAny && <Lock className="h-3.5 w-3.5 text-muted-foreground" />}
             </CardTitle>
-            {!editing && hasAny && (
+            {token && !editing && hasAny && (
               <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
                 <Pencil className="mr-1.5 h-3.5 w-3.5" /> Edit
               </Button>
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Used to generate your weekly invoices. Locked after save to prevent accidental edits — tap Edit to update.
+            Used to generate your weekly invoices. Protected by your personal PIN.
           </p>
         </CardHeader>
         <CardContent className="space-y-4">
-          {loading ? (
+          {!token ? (
+            <div className="space-y-3">
+              {mode === "pin" ? (
+                <>
+                  <div className="space-y-2">
+                    <Label className="text-xs flex items-center gap-1.5"><KeyRound className="h-3.5 w-3.5" /> Enter your {PORTAL_PIN_LENGTH}-digit PIN</Label>
+                    <Input type="password" inputMode="numeric" autoComplete="off" maxLength={PORTAL_PIN_LENGTH} value={pin}
+                      onChange={(e) => setPin(digitsOnly(e.target.value))}
+                      onKeyDown={(e) => { if (e.key === "Enter" && pin.length === PORTAL_PIN_LENGTH && !busy) submitPin(); }} />
+                  </div>
+                  <Button className="w-full" onClick={submitPin} disabled={busy || pin.length !== PORTAL_PIN_LENGTH}>
+                    {busy ? "Checking..." : "Unlock payment details"}
+                  </Button>
+                  <Button variant="link" size="sm" className="w-full" onClick={() => { setMode("setup"); setGateError(""); }}>
+                    First time here or forgot your PIN?
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <p className="text-xs text-muted-foreground">
+                    We'll email a one-time code to the address your manager has on file. Enter it below and choose your PIN.
+                  </p>
+                  <Button variant="outline" className="w-full" onClick={requestCode} disabled={busy}>
+                    {codeSent ? "Send a new code" : "Email me a setup code"}
+                  </Button>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="space-y-2">
+                      <Label className="text-xs">Code from email</Label>
+                      <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={setupCode} onChange={(e) => setSetupCode(digitsOnly(e.target.value))} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label className="text-xs">New {PORTAL_PIN_LENGTH}-digit PIN</Label>
+                      <Input type="password" inputMode="numeric" autoComplete="new-password" maxLength={PORTAL_PIN_LENGTH} value={newPin} onChange={(e) => setNewPin(digitsOnly(e.target.value))} />
+                    </div>
+                  </div>
+                  <Button className="w-full" onClick={submitNewPin} disabled={busy || setupCode.length !== 6 || newPin.length !== PORTAL_PIN_LENGTH}>
+                    {busy ? "Saving..." : "Save PIN and unlock"}
+                  </Button>
+                  <Button variant="link" size="sm" className="w-full" onClick={() => { setMode("pin"); setGateError(""); }}>
+                    I already have a PIN
+                  </Button>
+                </>
+              )}
+              {gateError && <p className="text-xs text-destructive" role="alert">{gateError}</p>}
+            </div>
+          ) : loading ? (
             <p className="text-xs text-muted-foreground">Loading…</p>
           ) : !editing ? (
             <div className="rounded-lg bg-muted border border-border p-3">

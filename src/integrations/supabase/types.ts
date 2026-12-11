@@ -3193,6 +3193,114 @@ export type Database = {
           },
         ]
       }
+      employee_portal_pin_codes: {
+        Row: {
+          code_hash: string
+          created_at: string
+          employee_id: string
+          expires_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          code_hash: string
+          created_at?: string
+          employee_id: string
+          expires_at: string
+        }
+        Update: {
+          code_hash?: string
+          created_at?: string
+          employee_id?: string
+          expires_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_portal_pin_codes_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_portal_pin_codes_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "employees_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employee_portal_pins: {
+        Row: {
+          employee_id: string
+          pin_hash: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          employee_id: string
+          pin_hash: string
+          updated_at?: string
+        }
+        Update: {
+          employee_id?: string
+          pin_hash?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_portal_pins_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_portal_pins_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: true
+            referencedRelation: "employees_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      employee_portal_sessions: {
+        Row: {
+          created_at: string
+          employee_id: string
+          expires_at: string
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          employee_id: string
+          expires_at: string
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          employee_id?: string
+          expires_at?: string
+          token_hash?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "employee_portal_sessions_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "employee_portal_sessions_employee_id_fkey"
+            columns: ["employee_id"]
+            isOneToOne: false
+            referencedRelation: "employees_public"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       employee_requests: {
         Row: {
           admin_note: string | null
@@ -5227,7 +5335,7 @@ export type Database = {
         }[]
       }
       get_my_payment_details: {
-        Args: { _business_code: string; _employee_code: string }
+        Args: { _token: string }
         Returns: {
           abn: string
           account_name: string
@@ -5347,10 +5455,39 @@ export type Database = {
         Args: { _employee_id?: string; _ip: string; _source?: string }
         Returns: boolean
       }
+      portal_issue_session: { Args: { _employee_id: string }; Returns: string }
+      portal_pin_employee: {
+        Args: { _business_code: string; _employee_code: string }
+        Returns: string
+      }
+      portal_pin_login: {
+        Args: {
+          _business_code: string
+          _employee_code: string
+          _ip: string
+          _pin: string
+        }
+        Returns: Json
+      }
+      portal_pin_request_code: {
+        Args: { _business_code: string; _employee_code: string; _ip: string }
+        Returns: Json
+      }
+      portal_pin_set: {
+        Args: {
+          _business_code: string
+          _code: string
+          _employee_code: string
+          _ip: string
+          _new_pin: string
+        }
+        Returns: Json
+      }
       portal_rate_guard: {
         Args: { _business_code: string; _code: string }
         Returns: undefined
       }
+      portal_session_employee: { Args: { _token: string }; Returns: string }
       register_business: {
         Args: { _business_code: string; _business_name: string }
         Returns: string
@@ -5444,8 +5581,7 @@ export type Database = {
           _account_name: string
           _account_number: string
           _bsb: string
-          _business_code: string
-          _employee_code: string
+          _token: string
         }
         Returns: boolean
       }

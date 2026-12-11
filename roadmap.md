@@ -28,3 +28,6 @@
 - [x] Close five access-rule gaps (user-confirmed): admins manage only lower roles and never their own; invites cannot grant platform roles; profiles scoped to own business and no self-approval; business status master-only; master audit log master-only.
 - [ ] Not checked signed in as a plain admin: role changes refused for Super Admin/Owner, profile list limited to own business (no admin test session; live data).
 - [ ] One business has no super admin; needs the owner to name who should be promoted.
+- [x] Staff bank details need a personal 6-digit PIN (emailed setup code, 15-minute session, shared lockout); direct access closed to signed-out callers.
+- [ ] Rotate every staff code to random 4-digit codes (user chose "Don't rotate yet"; waits on the user picking a time and how staff are told).
+- [ ] Not checked end to end: setting a PIN and unlocking bank details with a real staff member (would email a real person on live data).
