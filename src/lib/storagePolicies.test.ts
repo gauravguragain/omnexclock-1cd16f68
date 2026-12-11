@@ -29,3 +29,25 @@ describe("selected storage security fixes", () => {
     )));
   });
 });
+describe("employee file and logo access rules", () => {
+  const sql = readFileSync(
+    "drizzle/migrations/0091_tighten_employee_file_and_logo_access.sql",
+    "utf8",
+  );
+  const created = sql.split(";").filter((s) => /CREATE POLICY/.test(s));
+  it("removes the rule that let signed-out visitors list logos", () => {
+    expect(sql).toContain('DROP POLICY IF EXISTS "Public can view business logos" ON storage.objects');
+  });
+  it("removes the any-business admin rules for clock photos", () => {
+    expect(sql).toContain('DROP POLICY IF EXISTS "Admins can view clock photos" ON storage.objects');
+    expect(sql).toContain('DROP POLICY IF EXISTS "Admins can delete clock photos" ON storage.objects');
+  });
+  it("grants new access only to signed-in admins of the owning business", () => {
+    expect(created).toHaveLength(3);
+    for (const policy of created) {
+      expect(policy).toMatch(/TO authenticated\b/);
+      expect(policy).not.toMatch(/\b(anon|public)\s*(,|USING|WITH)/i);
+      expect(policy).toMatch(/is_admin_of_(employee_folder|business)\(/);
+    }
+  });
+});

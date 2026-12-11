@@ -5210,6 +5210,10 @@ export type Database = {
       }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_admin_of_business: { Args: { _business_id: string }; Returns: boolean }
+      is_admin_of_employee_folder: {
+        Args: { _folder: string }
+        Returns: boolean
+      }
       is_approved: { Args: { _user_id: string }; Returns: boolean }
       is_master: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_owner_of_business:
