@@ -25,4 +25,6 @@
 - [ ] Close the public business list (businesses_public) once the owner confirms the new version is published; until then the live kiosk and portal still read it.
 - [ ] Not checked signed in: Reset link button, non-admin email refusal, AI/email usage limits (need a real staff session; Reset would cancel live links).
 - [ ] Open by choice: fsl-alerts, service-reminders and timesheet-reminders accept unsigned triggers (scheduled jobs); the deposit screenshot email link still lasts 7 days.
-- [ ] Close five access-rule gaps (user-confirmed): admins manage only lower roles and never their own; invites cannot grant platform roles; profiles scoped to own business and no self-approval; business status master-only; master audit log master-only.
+- [x] Close five access-rule gaps (user-confirmed): admins manage only lower roles and never their own; invites cannot grant platform roles; profiles scoped to own business and no self-approval; business status master-only; master audit log master-only.
+- [ ] Not checked signed in as a plain admin: role changes refused for Super Admin/Owner, profile list limited to own business (no admin test session; live data).
+- [ ] One business has no super admin; needs the owner to name who should be promoted.
