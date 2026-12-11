@@ -1,4 +1,5 @@
 ## Open tasks
+- [x] Remove exactly seven selected broad storage policies; retain business-scoped run-sheet access and listed-dish photo access.
 - [x] Add Operations bookings-made report by Sydney creation date regardless of event date; seven rule tests passed and authenticated PDF/Excel downloads verified.
 - [ ] Verify populated bookings-made report through authenticated UI (sandbox session returns no booking rows, including for the full year).
 - [x] Sync saved catering details and menus in live run-sheet views; correct existing stale guest counts; 15 focused tests passed.
