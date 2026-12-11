@@ -35,7 +35,8 @@ export async function getCaller(
     userId: data.user.id,
     email: data.user.email ?? null,
     roles: roleRows,
-    isMaster: roleRows.some((r) => r.role === "master"),
+    // Platform master only: a "master" row tied to a business never counts.
+    isMaster: roleRows.some((r) => r.role === "master" && r.business_id === null),
   };
 }
 

@@ -262,7 +262,9 @@ export default function UsersPage() {
       setRoleDialogOpen(false);
       fetchUsers();
     } catch (err: any) {
-      toast({ title: "Error", description: err.message, variant: "destructive" });
+      const denied = err?.code === "42501" || /row-level security/i.test(err?.message || "");
+      toast({ title: denied ? "Not allowed" : "Error", description: denied ? "Only a super admin can add, change or remove Super Admin and Owner roles." : err.message, variant: "destructive" });
+      fetchUsers();
     }
 
     setRoleSaving(false);

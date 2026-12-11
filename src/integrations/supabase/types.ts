@@ -4878,6 +4878,13 @@ export type Database = {
         Returns: boolean
       }
       can_access_crm: { Args: { _business_id: string }; Returns: boolean }
+      can_grant_role: {
+        Args: {
+          _business_id: string
+          _role: Database["public"]["Enums"]["app_role"]
+        }
+        Returns: boolean
+      }
       can_manage_fsl: { Args: { _business_id: string }; Returns: boolean }
       crm_event_managers: {
         Args: { _business_id: string }
@@ -5279,6 +5286,7 @@ export type Database = {
         Args: { _folder: string }
         Returns: boolean
       }
+      is_admin_of_profile: { Args: { _profile_id: string }; Returns: boolean }
       is_approved: { Args: { _user_id: string }; Returns: boolean }
       is_master: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_owner_of_business:

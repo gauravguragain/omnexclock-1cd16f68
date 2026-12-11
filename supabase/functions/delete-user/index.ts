@@ -54,9 +54,12 @@ serve(async (req) => {
       supabase.from("user_roles").select("role, business_id").eq("user_id", user_id),
     ]);
 
-    const isMaster = (callerRoles ?? []).some((r) => r.role === "master");
+    const isMaster = (callerRoles ?? []).some((r) => r.role === "master" && r.business_id === null);
     if (!isMaster) {
       const targetIsMaster = (targetRoles ?? []).some((r) => r.role === "master");
+      // Admins may not delete someone who outranks them (super admin or owner) unless they are a super admin too.
+      const callerIsSuper = (callerRoles ?? []).some((r) => r.role === "super_admin");
+      const targetOutranks = !callerIsSuper && (targetRoles ?? []).some((r) => ["super_admin", "owner"].includes(r.role));
       const adminBusinessIds = new Set(
         (callerRoles ?? [])
           .filter((r) => ["admin", "super_admin"].includes(r.role) && r.business_id)
@@ -70,7 +73,7 @@ serve(async (req) => {
         targetBusinessIds.length > 0 &&
         targetBusinessIds.every((b) => adminBusinessIds.has(b));
 
-      if (targetIsMaster || !sameTenant) {
+      if (targetIsMaster || targetOutranks || !sameTenant) {
         return new Response(JSON.stringify({ error: "Forbidden" }), {
           status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
