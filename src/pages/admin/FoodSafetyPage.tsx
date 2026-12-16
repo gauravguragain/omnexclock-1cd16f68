@@ -24,6 +24,7 @@ import { SEED_FORMS, SEED_VERSION } from "@/features/fsl/seed";
 import { FormEditor } from "@/features/fsl/FormEditor";
 import { FormRunner, EditEntryForm, SavePayload } from "@/features/fsl/FormRunner";
 import { exportCsv, exportPdf, exportXlsx, gridToText, loadWorkbook, sheetGrid, uploadTemplate } from "@/features/fsl/excel";
+import { extractDailyGridEntries } from "@/features/fsl/importEntries";
 
 const typeLabel: Record<string, string> = { daily_grid: "Daily grid", weekly_checklist: "Weekly checklist", event_log: "Event log", two_step: "Two-step log" };
 
@@ -237,11 +238,14 @@ export default function FoodSafetyPage() {
   // Import already-filled paper/Excel logs into History
   const [importing, setImporting] = useState<{ form: FslForm; file: File; rows: any[]; skipped: number; status: string } | null>(null);
   const startImport = async (f: FslForm, file: File) => {
-    setImporting({ form: f, file, rows: [], skipped: 0, status: "Reading filled entries with AI… this can take a minute" });
+    setImporting({ form: f, file, rows: [], skipped: 0, status: "Reading filled entries…" });
     const wb = await loadWorkbook(await file.arrayBuffer());
     const sheets = wb.worksheets.length > 1 && wb.worksheets.some((w: any) => w.name.trim().toLowerCase() === f.config.name.trim().toLowerCase()) ? [pickSheet(wb, f)] : wb.worksheets;
     const all: any[] = []; let fail = "";
     for (const ws of sheets) {
+      const mappedEntries = extractDailyGridEntries(ws, f.config);
+      if (mappedEntries) { all.push(...mappedEntries); continue; }
+      setImporting((u) => u && { ...u, status: `Reading ${ws.name} with AI… this can take a minute` });
       const { data, error } = await supabase.functions.invoke("fsl-ai-parse", { body: { businessId: bid, sheetName: ws.name, gridText: gridToText(sheetGrid(ws, 400, 40)), mode: "entries", formConfig: f.config } });
       if (error || (data as any)?.error) { fail = (data as any)?.error || error?.message; continue; }
       const hv = (data as any)?.header_values || {};
